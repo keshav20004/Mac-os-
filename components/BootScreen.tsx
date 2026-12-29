@@ -1,60 +1,36 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { USER_AVATAR } from '../constants';
+import { Avatar } from './Avatar';
+
+const BOOT_MS = 1800;
 
 export const BootScreen: React.FC<{ onComplete: () => void }> = ({ onComplete }) => {
-  const [progress, setProgress] = useState(0);
-  const [isComplete, setIsComplete] = useState(false);
-
+  // Finishes on its own; any key or click skips it
   useEffect(() => {
-    // Only run if not complete
-    if (isComplete) return;
-
-    const timer = setInterval(() => {
-      setProgress(prev => {
-        const increment = Math.random() * 5 + 0.5; // Slightly faster for better UX
-        const next = Math.min(prev + increment, 100);
-        if (next >= 100) {
-          setIsComplete(true);
-        }
-        return next;
-      });
-    }, 50);
-
-    return () => clearInterval(timer);
-  }, [isComplete]);
-
-  useEffect(() => {
-    if (isComplete) {
-      // Small delay before triggering completion to show full bar
-      const timeout = setTimeout(onComplete, 800);
-      return () => clearTimeout(timeout);
-    }
-  }, [isComplete, onComplete]);
+    const timer = setTimeout(onComplete, BOOT_MS + 200);
+    window.addEventListener('keydown', onComplete);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('keydown', onComplete);
+    };
+  }, [onComplete]);
 
   return (
     <motion.div
-      initial={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.8 }}
-      className="fixed inset-0 bg-black z-[100] flex flex-col items-center justify-center text-white cursor-none"
+      transition={{ duration: 0.6 }}
+      onClick={onComplete}
+      className="fixed inset-0 bg-black z-[100] flex flex-col items-center justify-center gap-12"
     >
-      <div className="mb-12 relative group">
-        <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-white/20 shadow-2xl relative">
-            <img src={USER_AVATAR} alt="User" className="w-full h-full object-cover" />
-            <div className="absolute inset-0 bg-black/10"></div>
-        </div>
-        <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 text-gray-400 text-xs font-medium tracking-widest uppercase opacity-0 group-hover:opacity-100 transition-opacity">
-            System Boot
-        </div>
-      </div>
-      
-      <div className="w-64 h-1.5 bg-gray-800 rounded-full overflow-hidden">
+      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5 }}>
+        <Avatar className="w-24 h-24 text-3xl" />
+      </motion.div>
+      <div role="progressbar" aria-label="Starting up" className="w-56 h-1.5 bg-white/15 rounded-full overflow-hidden">
         <motion.div
-          className="h-full bg-white rounded-full"
-          initial={{ width: "0%" }}
-          animate={{ width: `${progress}%` }}
-          transition={{ ease: "linear", duration: 0.05 }}
+          className="h-full w-full bg-white rounded-full origin-left"
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: [0, 0.35, 0.5, 1] }}
+          transition={{ duration: BOOT_MS / 1000, times: [0, 0.35, 0.6, 1], ease: 'easeInOut' }}
         />
       </div>
     </motion.div>

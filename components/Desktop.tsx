@@ -1,68 +1,59 @@
-import React from 'react';
-import { MenuBar } from './MenuBar';
+import React, { lazy, Suspense } from 'react';
+import { AnimatePresence } from 'framer-motion';
+import { FileText, Folder, HardDrive } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { MenuBar, SystemActions } from './MenuBar';
 import { Dock } from './Dock';
 import { Window } from './Window';
 import { useStore } from '../store/useStore';
-import { AppId, WindowState } from '../types';
+import { AppId } from '../types';
 import { AboutApp } from './apps/AboutApp';
 import { ProjectsApp } from './apps/ProjectsApp';
-import { SkillsApp } from './apps/SkillsApp';
 import { TerminalApp } from './apps/TerminalApp';
 import { ResumeApp } from './apps/ResumeApp';
 import { ExperienceApp } from './apps/ExperienceApp';
 import { ContactApp } from './apps/ContactApp';
 import { FinderApp } from './apps/FinderApp';
-import { FileText, Folder } from 'lucide-react';
 
-// Simple placeholder for other apps
-const PlaceholderApp = ({ title }: { title: string }) => (
-    <div className="h-full w-full flex items-center justify-center text-white">
-        <div className="text-center">
-            <h2 className="text-2xl font-bold mb-2">{title}</h2>
-            <p className="text-gray-400">This application is currently under construction.</p>
-        </div>
-    </div>
-);
+// three.js is most of the bundle, so load it only when Skills is opened
+const SkillsApp = lazy(() => import('./apps/SkillsApp'));
 
-const getComponent = (id: string) => {
-    switch (id) {
-        case AppId.ABOUT: return <AboutApp />;
-        case AppId.PROJECTS: return <ProjectsApp />;
-        case AppId.SKILLS: return <SkillsApp />;
-        case AppId.TERMINAL: return <TerminalApp />;
-        case AppId.RESUME: return <ResumeApp />;
-        case AppId.EXPERIENCE: return <ExperienceApp />;
-        case AppId.CONTACT: return <ContactApp />;
-        case AppId.FINDER: return <FinderApp />;
-        default: return <PlaceholderApp title={id.toUpperCase()} />;
-    }
+const APPS: Record<AppId, React.ReactNode> = {
+  [AppId.ABOUT]: <AboutApp />,
+  [AppId.PROJECTS]: <ProjectsApp />,
+  [AppId.SKILLS]: <SkillsApp />,
+  [AppId.TERMINAL]: <TerminalApp />,
+  [AppId.RESUME]: <ResumeApp />,
+  [AppId.EXPERIENCE]: <ExperienceApp />,
+  [AppId.CONTACT]: <ContactApp />,
+  [AppId.FINDER]: <FinderApp />,
 };
 
-export const Desktop: React.FC = () => {
-  const { windows = {}, openWindow } = useStore();
+export const Desktop: React.FC<SystemActions> = (actions) => {
+  const windows = useStore((s) => s.windows);
+  const openWindow = useStore((s) => s.openWindow);
 
   return (
-    <div className="absolute inset-0 w-full h-full overflow-hidden">
-      <MenuBar />
-      
-      {/* Desktop Icons */}
-      <div className="absolute top-12 right-4 flex flex-col gap-4 items-end z-0">
+    <div className="absolute inset-0 overflow-hidden">
+      <MenuBar {...actions} />
+
+      <div className="absolute top-12 right-4 flex flex-col short:flex-row-reverse gap-4">
         <DesktopIcon label="Resume.pdf" icon={FileText} onClick={() => openWindow(AppId.RESUME)} />
         <DesktopIcon label="Projects" icon={Folder} onClick={() => openWindow(AppId.PROJECTS)} />
-        <DesktopIcon label="Macintosh HD" icon={Folder} onClick={() => openWindow(AppId.FINDER)} />
+        <DesktopIcon label="Macintosh HD" icon={HardDrive} onClick={() => openWindow(AppId.FINDER)} />
       </div>
 
-      {/* Window Layer */}
+      {/* Window layer. Minimized windows stay mounted so apps keep their state. */}
       <div className="absolute inset-0 z-10 pointer-events-none">
-        {Object.values(windows || {}).map((win: WindowState) => (
-           win && !win.isMinimized && (
-            <div key={win.id} className="pointer-events-auto">
-              <Window window={win}>
-                {getComponent(win.id)}
-              </Window>
-            </div>
-           )
-        ))}
+        <AnimatePresence>
+          {Object.values(windows).map((win) => (
+            <Window key={win.id} window={win}>
+              <Suspense fallback={<div className="h-full flex items-center justify-center text-sm text-gray-400">Loading…</div>}>
+                {APPS[win.id]}
+              </Suspense>
+            </Window>
+          ))}
+        </AnimatePresence>
       </div>
 
       <Dock />
@@ -70,15 +61,11 @@ export const Desktop: React.FC = () => {
   );
 };
 
-const DesktopIcon = ({ label, icon: Icon, onClick }: { label: string, icon: any, onClick: () => void }) => (
-  <div 
-    className="flex flex-col items-center gap-1 w-20 group cursor-pointer"
-    onClick={onClick}
-    onDoubleClick={onClick}
-  >
-    <div className="w-16 h-16 bg-blue-500/10 backdrop-blur-sm border border-white/10 rounded-xl flex items-center justify-center group-hover:bg-white/20 transition-colors shadow-lg">
-        <Icon className="text-blue-400 drop-shadow-md" size={32} />
-    </div>
-    <span className="text-white text-xs font-medium drop-shadow-md px-2 py-0.5 rounded bg-black/0 group-hover:bg-blue-600 transition-colors text-center break-words w-full">{label}</span>
-  </div>
+const DesktopIcon: React.FC<{ label: string; icon: LucideIcon; onClick: () => void }> = ({ label, icon: Icon, onClick }) => (
+  <button onClick={onClick} className="flex flex-col items-center gap-1 w-24 group">
+    <span className="w-16 h-16 bg-black/25 border border-white/15 rounded-2xl flex items-center justify-center group-hover:bg-white/20 transition-colors shadow-lg">
+      <Icon className="text-sky-300" size={30} />
+    </span>
+    <span className="text-white text-xs font-medium whitespace-nowrap drop-shadow-md px-2 py-0.5 rounded group-hover:bg-blue-600 transition-colors">{label}</span>
+  </button>
 );

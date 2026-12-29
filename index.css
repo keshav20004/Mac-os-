@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+/* A phone on its side. Matches isShort() in layout.ts. */
+@custom-variant short (@media (max-height: 500px));
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+}
+
+@layer base {
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #132328;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:not(:disabled) { cursor: pointer; }
+
+  :focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgb(148 163 184 / 0.35); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgb(148 163 184 / 0.55); }
+}
+
+/* Wallpaper: only transforms are animated, so it stays on the compositor.
+   Each ridge is two identical halves wide and slides by exactly one half. */
+.ridge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max(200%, 2400px);
+  height: 100%;
+  will-change: transform;
+  animation: drift linear infinite;
+}
+
+@keyframes drift {
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
