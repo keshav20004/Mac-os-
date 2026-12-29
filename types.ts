@@ -1,5 +1,4 @@
-
-import { ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
 
 export enum AppId {
   ABOUT = 'about',
@@ -9,20 +8,17 @@ export enum AppId {
   TERMINAL = 'terminal',
   CONTACT = 'contact',
   RESUME = 'resume',
-  FINDER = 'finder',
-  TRASH = 'trash'
+  FINDER = 'finder'
 }
 
 export interface WindowState {
   id: AppId;
   title: string;
-  isOpen: boolean;
   isMinimized: boolean;
   isMaximized: boolean;
   position: { x: number; y: number };
-  size: { width: number | string; height: number | string };
+  size: { width: number; height: number };
   zIndex: number;
-  component: ReactNode;
 }
 
 export interface Project {
@@ -30,22 +26,36 @@ export interface Project {
   title: string;
   description: string;
   tags: string[];
-  imageUrl: string;
+  icon: LucideIcon;
+  /** Tailwind background class for the card cover */
+  cover: string;
+  date?: string;
+  /** Listed on the resume */
+  featured?: boolean;
   demoUrl?: string;
   githubUrl?: string;
-  category: 'AI/ML' | 'Web' | 'CV' | 'Data' | 'Mobile';
+  category: 'AI/ML' | 'Web' | 'Mobile';
 }
 
-export interface Skill {
+export interface SkillGroup {
   name: string;
-  category: string;
-  level: number;
+  /** Hex colour used in the 3D view and the list view */
+  color: string;
+  skills: string[];
+}
+
+export interface WorkStream {
+  title: string;
+  stack?: string;
+  points: string[];
 }
 
 export interface TimelineItem {
   id: string;
+  kind: 'work' | 'education';
   role: string;
   company: string;
+  location?: string;
   date: string;
-  description: string[];
+  streams: WorkStream[];
 }

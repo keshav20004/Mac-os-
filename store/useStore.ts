@@ -1,111 +1,106 @@
 import { create } from 'zustand';
 import { AppId, WindowState } from '../types';
 import { APP_CONFIG } from '../constants';
+import { MENU_BAR_HEIGHT, dockSpace } from '../layout';
 
 interface StoreState {
   windows: Record<string, WindowState>;
   activeWindowId: string | null;
   zCounter: number;
-  
-  // Actions
+
   openWindow: (id: AppId) => void;
   closeWindow: (id: string) => void;
+  closeAll: () => void;
   minimizeWindow: (id: string) => void;
   maximizeWindow: (id: string) => void;
   focusWindow: (id: string) => void;
-  updateWindowPosition: (id: string, position: { x: number; y: number }) => void;
-  updateWindowSize: (id: string, size: { width: number; height: number }) => void;
+  updateWindow: (id: string, patch: Partial<Pick<WindowState, 'position' | 'size'>>) => void;
 }
+
+/** The visible window closest to the front, which takes focus when the active one goes away. */
+const topWindowId = (windows: Record<string, WindowState>): string | null =>
+  Object.values(windows)
+    .filter((w) => !w.isMinimized)
+    .sort((a, b) => b.zIndex - a.zIndex)[0]?.id ?? null;
 
 export const useStore = create<StoreState>((set, get) => ({
   windows: {},
   activeWindowId: null,
   zCounter: 100,
 
-  openWindow: (id: AppId) => {
-    const { windows = {}, zCounter } = get();
-    
-    // If already open, focus it
+  openWindow: (id) => {
+    const { windows, zCounter } = get();
     if (windows[id]) {
-      if (windows[id].isMinimized) {
-        set((state) => ({
-          windows: {
-            ...state.windows,
-            [id]: { ...state.windows[id], isMinimized: false, zIndex: state.zCounter + 1 }
-          },
-          zCounter: state.zCounter + 1,
-          activeWindowId: id
-        }));
-      } else {
-        get().focusWindow(id);
-      }
+      get().focusWindow(id);
       return;
     }
 
-    // Config for new window
-    const appConfig = APP_CONFIG.find(app => app.id === id);
-    const title = appConfig ? appConfig.title : 'Window';
-    
-    const windowCount = Object.keys(windows || {}).length;
-    
-    const newWindow: WindowState = {
-      id,
-      title,
-      isOpen: true,
-      isMinimized: false,
-      isMaximized: false,
-      position: { x: 100 + windowCount * 20, y: 50 + windowCount * 20 },
-      size: { width: Math.min(window.innerWidth * 0.6, 800), height: Math.min(window.innerHeight * 0.6, 600) },
-      zIndex: zCounter + 1,
-      component: null,
-    };
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const available = vh - MENU_BAR_HEIGHT - dockSpace(vh);
+    const width = Math.round(Math.min(vw * 0.7, 960));
+    const height = Math.round(Math.min(available * 0.88, 680));
+    const cascade = ((Object.keys(windows).length % 5) - 1) * 28;
 
-    set((state) => ({
-      windows: { ...(state.windows || {}), [id]: newWindow },
-      zCounter: state.zCounter + 1,
-      activeWindowId: id
-    }));
-  },
-
-  closeWindow: (id) => {
-    set((state) => {
-      const newWindows = { ...(state.windows || {}) };
-      delete newWindows[id];
-      return { windows: newWindows, activeWindowId: null };
+    set({
+      windows: {
+        ...windows,
+        [id]: {
+          id,
+          title: APP_CONFIG.find((app) => app.id === id)?.title ?? 'Window',
+          isMinimized: false,
+          isMaximized: false,
+          position: {
+            x: Math.round((vw - width) / 2 + cascade),
+            y: Math.max(MENU_BAR_HEIGHT + 8, Math.round(MENU_BAR_HEIGHT + (available - height) / 2 + cascade)),
+          },
+          size: { width, height },
+          zIndex: zCounter + 1,
+        },
+      },
+      zCounter: zCounter + 1,
+      activeWindowId: id,
     });
   },
 
-  minimizeWindow: (id) => {
-    set((state) => ({
-      windows: { ...(state.windows || {}), [id]: { ...state.windows[id], isMinimized: true } },
-      activeWindowId: null
-    }));
-  },
+  closeWindow: (id) =>
+    set((state) => {
+      const { [id]: _closed, ...windows } = state.windows;
+      return { windows, activeWindowId: topWindowId(windows) };
+    }),
 
-  maximizeWindow: (id) => {
-    set((state) => ({
-      windows: { ...(state.windows || {}), [id]: { ...state.windows[id], isMaximized: !state.windows[id].isMaximized } },
-      activeWindowId: id
-    }));
-  },
+  closeAll: () => set({ windows: {}, activeWindowId: null }),
 
-  focusWindow: (id) => {
-    set((state) => ({
-      windows: { ...(state.windows || {}), [id]: { ...state.windows[id], zIndex: state.zCounter + 1 } },
-      zCounter: state.zCounter + 1,
-      activeWindowId: id
-    }));
-  },
+  minimizeWindow: (id) =>
+    set((state) => {
+      if (!state.windows[id]) return state;
+      const windows = { ...state.windows, [id]: { ...state.windows[id], isMinimized: true } };
+      return { windows, activeWindowId: topWindowId(windows) };
+    }),
 
-  updateWindowPosition: (id, position) => {
-    set((state) => ({
-      windows: { ...(state.windows || {}), [id]: { ...state.windows[id], position } }
-    }));
-  },
+  maximizeWindow: (id) =>
+    set((state) => {
+      const win = state.windows[id];
+      if (!win) return state;
+      return { windows: { ...state.windows, [id]: { ...win, isMaximized: !win.isMaximized } } };
+    }),
 
-  updateWindowSize: (id, size) => {
-    set((state) => ({
-      windows: { ...(state.windows || {}), [id]: { ...state.windows[id], size } }
-    }));
-  }
+  // Also restores a minimized window. Ignores ids that are already closed (e.g. a click mid exit animation).
+  focusWindow: (id) =>
+    set((state) => {
+      const win = state.windows[id];
+      if (!win) return state;
+      const zIndex = state.zCounter + 1;
+      return {
+        windows: { ...state.windows, [id]: { ...win, isMinimized: false, zIndex } },
+        zCounter: zIndex,
+        activeWindowId: id,
+      };
+    }),
+
+  updateWindow: (id, patch) =>
+    set((state) => {
+      const win = state.windows[id];
+      return win ? { windows: { ...state.windows, [id]: { ...win, ...patch } } } : state;
+    }),
 }));

@@ -2,38 +2,27 @@
 import React, { useState } from 'react';
 import { Send, Bot, User } from 'lucide-react';
 import { GoogleGenAI } from "@google/genai";
+import { EXPERIENCE, PROFILE, PROJECTS, SKILL_GROUPS } from '../../constants';
 
-const SYSTEM_INSTRUCTION = `You are "Neural Assistant", a helpful AI representative for Keshav Bajpai's professional portfolio.
+const SYSTEM_INSTRUCTION = `You are "Neural Assistant", a helpful AI representative for ${PROFILE.name}'s professional portfolio.
 Your goal is to answer questions about Keshav's career, skills, and projects based on the following information:
 
 BACKGROUND:
-- Keshav Bajpai is an AI Engineer & Full Stack Developer.
-- Currently: AI Engineer at i8cloud (since Feb 2025).
-- Education: B.Tech in Computer Science (AIML) at SRMCEM, Lucknow (2022-Present).
+${PROFILE.summary}
 
-EXPERIENCE:
-- i8cloud (Feb 2025 - Present): AI Engineer. Focus on Agentic Workflows, LLM Orchestration, RAG systems, and LangChain.
-- NEETXcel (Feb 2025 - Apr 2025): AI Engineering Intern. Developed AI chatbot prototype using Gemini API and Streamlit.
+EXPERIENCE AND EDUCATION:
+${EXPERIENCE.map(e => `- ${e.role}, ${e.company} (${e.date})\n${e.streams.map(s => `  ${s.title}: ${s.points.join(' ')}`).join('\n')}`).join('\n')}
 
 PROJECTS:
-- AI Math & Gesture Recognition: Python, OpenCV, Gemini API. Real-time equation solving via hand gestures.
-- Local LLM Search Agent: Python, Streamlit, LM Studio. Local-first web search & scraping.
-- Gita Wallpaper: Android app (Java, SQLite) showing Bhagavad Gita verses.
-- STFU: PWA tool combating noise pollution.
-- Pedometer PWA: Motion-sensing step counter.
-- Wordle Clone & YT Focus Mode Chrome extension.
+${PROJECTS.map(p => `- ${p.title}: ${p.description}`).join('\n')}
 
 SKILLS:
-- Generative AI, LLMs, RAG, LangChain, Prompt Engineering.
-- Computer Vision (OpenCV), PyTorch, TensorFlow.
-- Java, Python, SQL (MySQL, MongoDB, SQLite), REST APIs.
-- Android Studio, Streamlit, Git/GitHub.
+${SKILL_GROUPS.map(g => `- ${g.name}: ${g.skills.join(', ')}`).join('\n')}
 
 CONTACT:
-- Email: ikeshav62@gmail.com
-- Phone: +91-9451363788
-- GitHub: github.com/keshav20004
-- LinkedIn: linkedin.com/in/keshav-bajpai
+- Email: ${PROFILE.email}
+- GitHub: ${PROFILE.github}
+- LinkedIn: ${PROFILE.linkedin}
 
 STANCE:
 - Be professional, technical, yet friendly.
@@ -42,7 +31,7 @@ STANCE:
 
 export const AILabApp: React.FC = () => {
   const [messages, setMessages] = useState<{role: 'user'|'ai', text: string}[]>([
-    { role: 'ai', text: "Hello! I'm Keshav's AI Assistant. Ask me about his resume, projects at NEETXcel, or his technical skills." }
+    { role: 'ai', text: "Hello! I'm Keshav's AI Assistant. Ask me about his resume, projects, or his technical skills." }
   ]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);

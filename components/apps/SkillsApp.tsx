@@ -1,110 +1,120 @@
-
-import React, { useMemo, Suspense } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { Html, OrbitControls, Stars, Float } from '@react-three/drei';
-import { SKILLS_LIST } from '../../constants';
+import React, { Component, Suspense, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { Html, OrbitControls, Stars } from '@react-three/drei';
+import { useReducedMotion } from 'framer-motion';
 import * as THREE from 'three';
+import { SKILL_GROUPS } from '../../constants';
+import { useStore } from '../../store/useStore';
+import { AppId } from '../../types';
+import { isCompact } from '../../layout';
 
-// Fix for React Three Fiber intrinsic elements that are not recognized by the compiler
-// We define these as uppercase constants to bypass JSX intrinsic element type checking
-const Group = 'group' as any;
-const Mesh = 'mesh' as any;
-const SphereGeometry = 'sphereGeometry' as any;
-const MeshStandardMaterial = 'meshStandardMaterial' as any;
-const Fog = 'fog' as any;
-const AmbientLight = 'ambientLight' as any;
-const PointLight = 'pointLight' as any;
+const RADIUS = 20;
+const CAMERA_DISTANCE = 42;
 
-interface WordProps {
-  text: string;
-  position: [number, number, number];
+const Word: React.FC<{ text: string; color: string; position: THREE.Vector3 }> = ({ text, color, position }) => {
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Fade labels on the far side so the ones in front stay readable
+  useFrame(({ camera }) => {
+    if (!ref.current) return;
+    const facing = position.dot(camera.position) / (RADIUS * camera.position.length()); // -1 back, 1 front
+    ref.current.style.opacity = String(0.12 + 0.88 * THREE.MathUtils.smoothstep(facing, -0.5, 0.6));
+  });
+
+  return (
+    <Html position={position} center distanceFactor={34} zIndexRange={[10, 0]} pointerEvents="none">
+      <div
+        ref={ref}
+        className="whitespace-nowrap select-none px-3 py-1 rounded-full border bg-slate-900 text-sm font-semibold"
+        style={{ color, borderColor: `${color}80` }}
+      >
+        {text}
+      </div>
+    </Html>
+  );
+};
+
+const Cloud: React.FC = () => {
+  const words = useMemo(() => {
+    const all = SKILL_GROUPS.flatMap((g) => g.skills.map((text) => ({ text, color: g.color })));
+    // Even spacing on a sphere (Fibonacci lattice)
+    return all.map((word, i) => ({
+      ...word,
+      position: new THREE.Vector3().setFromSphericalCoords(
+        RADIUS,
+        Math.acos(1 - (2 * (i + 0.5)) / all.length),
+        Math.PI * (1 + Math.sqrt(5)) * i
+      ),
+    }));
+  }, []);
+
+  return (
+    <>
+      {words.map((w) => <Word key={w.text} {...w} />)}
+      <mesh>
+        <icosahedronGeometry args={[5, 1]} />
+        <meshBasicMaterial color="#3b82f6" wireframe transparent opacity={0.35} />
+      </mesh>
+    </>
+  );
+};
+
+/** Shows the list instead if WebGL is unavailable. */
+class CanvasBoundary extends Component<{ fallback: React.ReactNode; children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
-const Word: React.FC<WordProps> = ({ text, position }) => {
-  return (
-    <Float speed={2} rotationIntensity={0.5} floatIntensity={0.5}>
-      <Html
-        position={position}
-        center
-        distanceFactor={15}
-        className="pointer-events-none"
-      >
-        <div className="group cursor-default select-none whitespace-nowrap">
-          <div className="bg-blue-500/10 backdrop-blur-md px-4 py-1.5 rounded-full border border-blue-500/30 text-blue-300 font-bold text-sm shadow-[0_0_15px_rgba(59,130,246,0.3)] transition-all hover:bg-blue-500/30 hover:scale-110 hover:shadow-[0_0_25px_rgba(59,130,246,0.6)]">
-            {text}
-          </div>
-        </div>
-      </Html>
-    </Float>
-  );
-};
+const SkillList: React.FC = () => (
+  <div className="h-full overflow-y-auto p-6 pt-20 space-y-7">
+    {SKILL_GROUPS.map((g) => (
+      <section key={g.name}>
+        <h3 className="font-semibold mb-3" style={{ color: g.color }}>{g.name}</h3>
+        <ul className="flex flex-wrap gap-2">
+          {g.skills.map((s) => <li key={s} className="px-3 py-1 rounded-full bg-white/10 text-sm">{s}</li>)}
+        </ul>
+      </section>
+    ))}
+  </div>
+);
 
-const Cloud = ({ radius = 22 }) => {
-  const words = useMemo(() => {
-    const temp: { pos: [number, number, number]; word: string }[] = [];
-    const count = SKILLS_LIST.length;
-    
-    for (let i = 0; i < count; i++) {
-        const phi = Math.acos(-1 + (2 * i) / count);
-        const theta = Math.sqrt(count * Math.PI) * phi;
-        
-        const pos = new THREE.Vector3();
-        pos.setFromSphericalCoords(radius, phi, theta);
-        temp.push({ 
-          pos: [pos.x, pos.y, pos.z] as [number, number, number], 
-          word: SKILLS_LIST[i] 
-        });
-    }
-    return temp;
-  }, [radius]);
+const SkillsApp: React.FC = () => {
+  const [view, setView] = useState<'3D' | 'List'>(isCompact(window.innerWidth, window.innerHeight) ? 'List' : '3D');
+  const reducedMotion = useReducedMotion();
+  const isMinimized = useStore((s) => s.windows[AppId.SKILLS]?.isMinimized);
 
   return (
-    <Group>
-      {words.map(({ pos, word }, index) => (
-        <Word key={index} position={pos} text={word} />
-      ))}
-      <Mesh>
-        <SphereGeometry args={[2, 32, 32]} />
-        <MeshStandardMaterial 
-          color="#3b82f6" 
-          emissive="#3b82f6" 
-          emissiveIntensity={2} 
-          transparent 
-          opacity={0.3} 
-        />
-      </Mesh>
-    </Group>
-  );
-};
+    <div className="h-full bg-[#020617] relative">
+      {view === 'List' ? <SkillList /> : (
+        <CanvasBoundary fallback={<SkillList />}>
+          <Canvas
+            camera={{ position: [0, 8, CAMERA_DISTANCE], fov: 60 }}
+            dpr={[1, 2]}
+            frameloop={isMinimized ? 'never' : 'always'}
+          >
+            <Suspense fallback={null}>
+              <Stars radius={100} depth={50} count={1500} factor={4} saturation={0} fade speed={reducedMotion ? 0 : 1} />
+              <Cloud />
+              <OrbitControls enablePan={false} autoRotate={!reducedMotion} autoRotateSpeed={0.8} minDistance={28} maxDistance={70} />
+            </Suspense>
+          </Canvas>
+          <ul className="absolute bottom-4 left-4 z-20 space-y-1 text-xs text-gray-300 pointer-events-none">
+            {SKILL_GROUPS.map((g) => (
+              <li key={g.name} className="flex items-center gap-2"><span className="w-2 h-2 rounded-full" style={{ background: g.color }} />{g.name}</li>
+            ))}
+          </ul>
+          <p className="hidden @lg:block absolute bottom-4 right-6 z-20 text-xs text-gray-400 pointer-events-none">Drag to rotate, scroll to zoom</p>
+        </CanvasBoundary>
+      )}
 
-export const SkillsApp: React.FC = () => {
-  return (
-    <div className="h-full w-full bg-[#020617] relative">
-      <div className="absolute top-6 left-6 z-10 bg-white/5 p-5 rounded-2xl backdrop-blur-xl text-white max-w-xs pointer-events-none border border-white/10 shadow-2xl">
-        <h2 className="font-black text-xl text-blue-400 uppercase tracking-tighter">Skill Universe</h2>
-        <p className="text-xs text-blue-200/60 mt-1">Interactive 3D field of expertise. Drag to rotate, scroll to zoom.</p>
-        <div className="flex gap-2 mt-4">
-           <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-           <span className="text-[10px] text-gray-400 font-medium">Neural Engine Active</span>
-        </div>
+      <div className="absolute top-4 right-4 z-20 flex p-1 rounded-lg bg-slate-800 border border-white/10">
+        {(['3D', 'List'] as const).map((v) => (
+          <button key={v} aria-pressed={view === v} onClick={() => setView(v)} className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${view === v ? 'bg-blue-600' : 'text-gray-300 hover:text-white'}`}>{v}</button>
+        ))}
       </div>
-
-      <Canvas camera={{ position: [0, 0, 50], fov: 60 }}>
-        <Suspense fallback={null}>
-            <Fog attach="fog" args={['#020617', 30, 90]} />
-            <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
-            <AmbientLight intensity={0.5} />
-            <PointLight position={[10, 10, 10]} intensity={1} color="#3b82f6" />
-            <Cloud radius={22} />
-            <OrbitControls 
-              enablePan={false} 
-              autoRotate 
-              autoRotateSpeed={0.5} 
-              minDistance={15} 
-              maxDistance={70} 
-            />
-        </Suspense>
-      </Canvas>
     </div>
   );
 };
+
+export default SkillsApp;
